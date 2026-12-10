@@ -1,10 +1,26 @@
-# 本地实时语音框架
+# asr_call_local · 本地实时语音框架
 
 Windows 麦克风会话默认使用 **SenseVoiceSmall INT8** 本地识别、**OpenAI 兼容 Chat Completions** 云端模型和 **faster-qwen3-tts 0.6B CustomVoice** 本地合成。ASR 在 VAD 判定一轮结束时出最终文本。TTS 使用 RTX CUDA Graph，启动时预热并捕获两张图。
 
 屏幕显示完整正文。模型先输出简短口播，程序验证口播后按句合成。正文仍可继续流式返回，播放器按到达的 PCM 播放。开口打断时，程序取消原 HTTP 流，清空播放队列并中止已提交给 PortAudio 的缓冲，再恢复播放。正在运行的 CUDA 步骤结束后释放旧合成，过期 PCM 按回复 ID 丢弃。
 
-## Windows 启动
+## Windows 环境与首次启动
+
+| 项目 | 已验证环境或要求 |
+| --- | --- |
+| 系统 | Windows 11 x64、PowerShell；仓库启动脚本为 `.cmd` |
+| Python | 3.12（本机 3.12.8）；启动器使用仓库里的 `.venv-voice` |
+| ASR | SenseVoiceSmall INT8 默认在 CPU 本地识别，使用 `sherpa-onnx`（本机 2.0.4） |
+| TTS | 默认 `faster-qwen3-tts` + Qwen3-TTS 0.6B CustomVoice；使用带 CUDA 的 PyTorch，已在 RTX 4060 8 GB、PyTorch 2.5.1 + CUDA 12.4 上验证。8 GB 是测试配置，不是最低要求 |
+| OpenCode（可选） | Node.js + npm/npx（本机 Node.js 24.18.0、npm 11.16.0）；项目适配 OpenCode V1（`opencode-ai@1`） |
+
+1. 克隆仓库：`git clone https://github.com/lfzdsg/asr_call_local.git`，进入 `asr_call_local`。
+2. 按下方「新环境安装」创建 `.venv-voice`、安装依赖并下载 ASR/TTS 模型。仓库不包含模型权重。
+3. 双击 `start_voice_quick.cmd`，选 **2** 配置模型和 API Key；按回车启动、选 **4** 启动浏览器工作台，或选 **3** 临时只跑语音、不启用 OpenCode。
+
+下面是直接使用 `start_voice.cmd` 的启动方式；只使用语音时不需要 Node.js 或 OpenCode。
+
+## 命令行启动
 
 双击 [start_voice.cmd](start_voice.cmd)。当前工作区的独立环境是 `.venv-voice`。第一次启动按提示输入服务商的 **API 基础地址、模型 ID、API 密钥**。密钥输入不回显，只用于当前进程。启动时会打印日志位置。看到「麦克风已就绪」后戴耳机说话，按 `Ctrl+C` 退出。
 
@@ -60,23 +76,25 @@ ASR 和 TTS 各自通过 [适配接口](voice_core/cascade.py) 注入对话链�
 单元测试包含模拟的 ASR、SSE 文本流、流式音频和打断竞争，无需权重与云端密钥。
 
 
-## 可选：OpenCode 后台任务（V1 Server API）
+## OpenCode Agent：安装与启动
 
-在项目目录另外开一个 PowerShell，使用提供 V1 API 的 OpenCode，先在 OpenCode 里配置好模型。
-建议给服务设置密码（两边终端使用同一个 OPENCODE_SERVER_PASSWORD），只监听回环地址：
+**推荐：由 Quick 启动器安装和管理。** 先从 [Node.js 官网](https://nodejs.org/en/download) 安装 Windows 版 Node.js（含 npm），重新打开 PowerShell，运行 `node --version`、`npm.cmd --version`。如果终端找不到 `npx.cmd`，先检查 Node.js 是否在 PATH。
 
-    opencode serve --hostname 127.0.0.1 --port 4096
+在 `start_voice_quick.cmd` 的菜单 **2** 开启 OpenCode，填写 DeepSeek API Key。Quick 会用 `npx.cmd` 下载 `opencode-ai@1`（首次需访问 npm），自动在 `127.0.0.1` 启动服务并在退出时停止，无需全局安装 OpenCode。启动器会生成本次会话的端口和密码，默认走 OpenCode 直连。API Key 保存在 Windows 凭据管理器，不写入 Git。Quick 的托管 OpenCode 使用 DeepSeek，即使普通聊天配置了不同的提供商，也要为 OpenCode 配置 DeepSeek Key。
 
-在原来的语音终端启动：
+**可选：手动运行 OpenCode V1。** 如果想单独管理服务，可执行以下命令；也可以用 `npm.cmd install -g opencode-ai@1` 安装后直接运行 `opencode serve`。手动运行时，在 OpenCode 自己的配置里设置提供商和模型；Quick 保存的配置不会自动传给手动启动的服务。
 
-    .\start_voice.cmd --deepseek --agent opencode --agent-workspace .
+```powershell
+# 终端 1：设置 OPENCODE_SERVER_PASSWORD 后，启动仅本机可访问的服务
+npx.cmd --yes --package=opencode-ai@1 -- opencode serve --hostname 127.0.0.1 --port 4096
 
-说「后台任务，看看 README，然后解释一下怎么启动」，它会另起一个只读会话。
-普通聊天仍走原来的模型，打断口播不会中止后台任务。完成时结果显示在终端；
-也可说「后台结果」或「取消后台任务」。当前只处理一个后台任务，不会自动委派。
-普通启动不连接 OpenCode。后端模型独立配置；OpenCode 在本机运行不等于模型在本机，
-如果配置云端模型，作为任务上下文的代码可能发到该模型服务商。
-请仅对允许该模型读取的工作区启用；OpenCode 权限不是操作系统沙箱。
+# 终端 2：设置同一个 OPENCODE_SERVER_PASSWORD，再从本项目目录启动
+.\start_voice.cmd --agent-adapter opencode --opencode-port 4096 --agent-workspace .
+```
+
+如果给服务设置了自定义 `OPENCODE_SERVER_USERNAME`，两个终端也要保持一致。手动启动未使用 Quick 的权限配置；请在 OpenCode 中单独限制工具和工作区权限。旧模式 `--agent opencode` 则只将后台任务交给 OpenCode，普通对话仍由原聊天模型处理。
+
+OpenCode 服务在本机运行不等于模型在本机：如果使用云端模型，转写和用于处理任务的代码上下文可能发给服务商。请只启用允许读取的工作区。
 
 ## Windows 一键配置和启动
 
