@@ -1,4 +1,4 @@
-# asr_call_local · 本地实时语音框架
+# 模仿 GPT Live、Gemini Live 和豆包的语音助手系统
 
 Windows 麦克风会话默认使用 **SenseVoiceSmall INT8** 本地识别、**OpenAI 兼容 Chat Completions** 云端模型和 **faster-qwen3-tts 0.6B CustomVoice** 本地合成。ASR 在 VAD 判定一轮结束时出最终文本。TTS 使用 RTX CUDA Graph，启动时预热并捕获两张图。
 
