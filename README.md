@@ -84,6 +84,18 @@ Test-Path .\models\Qwen3-TTS-12Hz-0.6B-CustomVoice\model.safetensors
 - 既有本地文字模型可通过 `--local-llm` 或 `--gguf PATH` 启动。可通过 `--asr zipformer`、`--tts vits` 切换旧实现。
 - 默认模型可用 `--asr-dir`、`--tts-dir` 覆盖。CUDA TTS 默认音色为 Vivian。
 
+## ASR 模型测试
+
+在同一批 20 条本机录音上，绕过 VAD，对比预热后提交整段音频到最终文本的时间：
+
+| CPU 模型 | 字符错误率 | 终稿 P50 / P95 |
+| --- | ---: | ---: |
+| Zipformer 混合 INT8 | 16.6% | 225 / 315 ms |
+| SenseVoiceSmall INT8（默认） | 4.0% | 264 / 394 ms |
+| Qwen3-ASR 0.6B INT8 | 2.7% | 1,505 / 1,909 ms |
+
+[详细结果与复测步骤](benchmarks/asr_benchmark.md)也记录了 Qwen3-ASR FP32、Fun-ASR-Nano CPU/GPU，以及中英术语加热词的小样。上述延迟不是从开口到助手回复的总时间。
+
 ## 时延日志
 
 `logs/voice-*.log` 按轮次记录 VAD 尾静音 `endpoint_ms`、提交到 ASR 终稿 `asr_final_ms`、云模型请求到首个文字增量 `llm_first_delta_ms`、TTS 启动到首个 PCM `tts_first_pcm_ms`，以及语音结束到首个预计播放样本 `last_voice_to_dac_ms`。播放时间来自 PortAudio 的 DAC 时间戳估算。
