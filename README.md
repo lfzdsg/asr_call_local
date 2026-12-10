@@ -4,6 +4,14 @@ Windows 麦克风会话默认使用 **SenseVoiceSmall INT8** 本地识别、**Op
 
 屏幕显示完整正文。模型先输出简短口播，程序验证口播后按句合成。正文仍可继续流式返回，播放器按到达的 PCM 播放。开口打断时，程序取消原 HTTP 流，清空播放队列并中止已提交给 PortAudio 的缓冲，再恢复播放。正在运行的 CUDA 步骤结束后释放旧合成，过期 PCM 按回复 ID 丢弃。
 
+## 用 Agent 帮你安装
+
+如果你用 Codex、Claude Code 或其他能在本机运行终端的编程助手，可以把下面这段发给它。这里的 Agent 是帮你安装项目的工具，不是项目运行时可选的 OpenCode 后端。
+
+> 请阅读 https://github.com/lfzdsg/asr_call_local 的 README，按「从零安装」在我的 Windows 电脑上配置。优先使用 **Qwen3-ASR 0.6B INT8** 做语音识别，按下方的 Qwen3-ASR 步骤下载权重；TTS 仍用 Qwen3-TTS 0.6B CustomVoice。先检查已有的工具和模型，避免重复下载安装。第一次先关闭 OpenCode，验证基础语音能启动。需要 API Key 时让我在本机输入，不要让我发到聊天里。
+
+**模型怎么选：** 优先看识别质量就试 Qwen3-ASR 0.6B INT8；更在意回复速度就用默认的 SenseVoiceSmall INT8。两者的准确率、速度差异见 [本机对比](benchmarks/asr_benchmark.md)。
+
 ## 从零安装（Windows）
 
 **先跑通语音，再接 Agent。** 以下以 Windows 11 x64、NVIDIA 显卡和 DeepSeek API 为例。识别和合成在本机运行，对话文字由 DeepSeek 生成。OpenCode 不属于基础语音的必装项。
@@ -53,6 +61,20 @@ Test-Path .\models\Qwen3-TTS-12Hz-0.6B-CustomVoice\model.safetensors
 ```
 
 四个检查都应返回 `True`。手动下载时，不要多套一层同名目录。[SenseVoice 下载说明](https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html) · [Qwen3-TTS 权重](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice)
+
+#### 改用 Qwen3-ASR 0.6B INT8（可选）
+
+这一步只替换第 3 步的 SenseVoice 权重；Qwen3-TTS 仍按上面下载。只用 Qwen3-ASR 时，不需要下载 SenseVoice。
+
+```powershell
+New-Item -ItemType Directory -Force .\models | Out-Null
+$qwenAsr = 'sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25'
+$qwenArchive = Join-Path .\models "$qwenAsr.tar.bz2"
+Invoke-WebRequest -Uri "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$qwenAsr.tar.bz2" -OutFile $qwenArchive
+tar.exe -xf $qwenArchive -C .\models
+```
+
+下载后，在 Quick 菜单选 **5**，保存 **Qwen3-ASR 0.6B INT8（CPU）**，再按下一步配置和启动。只想临时试一次，可在完成 API 配置后运行 `.\start_voice_quick.cmd --start --asr qwen3`。[模型来源](https://k2-fsa.github.io/sherpa/onnx/qwen3-asr/pretrained.html)
 
 ### 4. 第一次开口
 
