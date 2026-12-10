@@ -4,21 +4,66 @@ Windows 麦克风会话默认使用 **SenseVoiceSmall INT8** 本地识别、**Op
 
 屏幕显示完整正文。模型先输出简短口播，程序验证口播后按句合成。正文仍可继续流式返回，播放器按到达的 PCM 播放。开口打断时，程序取消原 HTTP 流，清空播放队列并中止已提交给 PortAudio 的缓冲，再恢复播放。正在运行的 CUDA 步骤结束后释放旧合成，过期 PCM 按回复 ID 丢弃。
 
-## Windows 环境与首次启动
+## 从零安装（Windows）
 
-| 项目 | 已验证环境或要求 |
-| --- | --- |
-| 系统 | Windows 11 x64、PowerShell；仓库启动脚本为 `.cmd` |
-| Python | 3.12（本机 3.12.8）；启动器使用仓库里的 `.venv-voice` |
-| ASR | SenseVoiceSmall INT8 默认在 CPU 本地识别，使用 `sherpa-onnx`（本机 2.0.4） |
-| TTS | 默认 `faster-qwen3-tts` + Qwen3-TTS 0.6B CustomVoice；使用带 CUDA 的 PyTorch，已在 RTX 4060 8 GB、PyTorch 2.5.1 + CUDA 12.4 上验证。8 GB 是测试配置，不是最低要求 |
-| OpenCode（可选） | Node.js + npm/npx（本机 Node.js 24.18.0、npm 11.16.0）；项目适配 OpenCode V1（`opencode-ai@1`） |
+**先跑通语音，再接 Agent。** 以下以 Windows 11 x64、NVIDIA 显卡和 DeepSeek API 为例。识别和合成在本机运行，对话文字由 DeepSeek 生成。OpenCode 不属于基础语音的必装项。
 
-1. 克隆仓库：`git clone https://github.com/lfzdsg/asr_call_local.git`，进入 `asr_call_local`。
-2. 按下方「新环境安装」创建 `.venv-voice`、安装依赖并下载 ASR/TTS 模型。仓库不包含模型权重。
-3. 双击 `start_voice_quick.cmd`，选 **2** 配置模型和 API Key；按回车启动、选 **4** 启动浏览器工作台，或选 **3** 临时只跑语音、不启用 OpenCode。
+### 1. 装基础软件并克隆
 
-下面是直接使用 `start_voice.cmd` 的启动方式；只使用语音时不需要 Node.js 或 OpenCode。
+先安装 [Git for Windows](https://git-scm.com/download/win)、[Python 3.12 x64](https://www.python.org/downloads/release/python-3128/)（保留 Python Launcher），以及支持 CUDA 12.4 的 [NVIDIA 驱动](https://www.nvidia.com/Download/index.aspx)。这里用带 CUDA 运行时的 PyTorch，不用另装 CUDA Toolkit。准备一个 [DeepSeek API Key](https://platform.deepseek.com/api_keys)，它不是聊天网站密码。
+
+安装后**新开一个 PowerShell**，下方命令在同一个窗口按顺序运行：
+
+```powershell
+git clone https://github.com/lfzdsg/asr_call_local.git
+cd asr_call_local
+py -3.12 --version
+nvidia-smi
+```
+
+### 2. 创建 Python 环境并安装依赖
+
+```powershell
+py -3.12 -m venv .venv-voice
+$py = '.\.venv-voice\Scripts\python.exe'
+& $py -m pip install torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cu124
+& $py -m pip install -r requirements-voice.txt "numpy==1.26.4" "sherpa-onnx==2.0.4" "transformers==5.15.1" "huggingface-hub>=1.5,<2" "accelerate==1.12.0" "librosa==0.10.2" "soundfile==0.12.1" "sox==1.5.0" "onnxruntime==1.18.0" einops
+& $py -m pip install --no-deps "qwen-tts-hf==0.1.1.post1" "git+https://github.com/andimarafioti/faster-qwen3-tts.git@b35fdc7d71eb3e4d19e63f4b4a330a1aef31d682"
+& $py -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available())"
+```
+
+最后一行应显示类似 `2.5.1+cu124 12.4 True`。如果不是 `True`，先检查 NVIDIA 驱动和 PyTorch 安装。这套配置在 RTX 4060 8 GB 上验证过；8 GB 是测试配置，不是最低要求。
+
+### 3. 下载 ASR 和 TTS 模型
+
+仓库不带权重。以下命令把 **SenseVoiceSmall INT8** 和 **Qwen3-TTS 0.6B CustomVoice** 下载到启动器默认查找的位置：
+
+```powershell
+New-Item -ItemType Directory -Force .\models | Out-Null
+$asr = 'sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09'
+$archive = Join-Path .\models "$asr.tar.bz2"
+Invoke-WebRequest -Uri "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$asr.tar.bz2" -OutFile $archive
+tar.exe -xf $archive -C .\models
+& .\.venv-voice\Scripts\hf.exe download Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice --local-dir .\models\Qwen3-TTS-12Hz-0.6B-CustomVoice
+
+Test-Path ".\models\$asr\model.int8.onnx"
+Test-Path ".\models\$asr\tokens.txt"
+Test-Path .\models\Qwen3-TTS-12Hz-0.6B-CustomVoice\config.json
+Test-Path .\models\Qwen3-TTS-12Hz-0.6B-CustomVoice\model.safetensors
+```
+
+四个检查都应返回 `True`。手动下载时，不要多套一层同名目录。[SenseVoice 下载说明](https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html) · [Qwen3-TTS 权重](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice)
+
+### 4. 第一次开口
+
+```powershell
+.\start_voice_quick.cmd
+```
+
+选 **2** 配置：聊天模型选 **DeepSeek**，OpenCode 先选**关闭**，其他项可保留默认，按提示填 API Key。回到菜单选 **1** 启动。看到「麦克风已就绪」后戴耳机说「你好」；看到转写并听到回复，就装好了。也可以选 **4** 打开浏览器工作台。
+
+- 找不到麦克风或没有声音：用 `& $py -m voice_core.audio_check devices` 查看设备。
+- 想接入 Agent：现在才需要装 Node.js，按下方 [OpenCode 安装与启动](#opencode-agent安装与启动) 操作，不用重装 Python 环境。
 
 ## 命令行启动
 
@@ -42,22 +87,6 @@ Windows 麦克风会话默认使用 **SenseVoiceSmall INT8** 本地识别、**Op
 ## 时延日志
 
 `logs/voice-*.log` 按轮次记录 VAD 尾静音 `endpoint_ms`、提交到 ASR 终稿 `asr_final_ms`、云模型请求到首个文字增量 `llm_first_delta_ms`、TTS 启动到首个 PCM `tts_first_pcm_ms`，以及语音结束到首个预计播放样本 `last_voice_to_dac_ms`。播放时间来自 PortAudio 的 DAC 时间戳估算。
-
-## 新环境安装
-
-当前工作区的 `.venv-voice` 已配置。重建时使用 Windows Python 3.12，安装 CUDA 12.4 版 PyTorch 2.5.1，随后安装 `requirements-voice.txt` 和测试使用的 TTS 依赖。faster-qwen3-tts 源码目录可从上游的 `b35fdc7` 检出。使用 Windows 版兼容构建 `qwen-tts-hf`，同一环境使用这一份 `qwen_tts`。
-
-```powershell
-python -m venv .venv-voice
-$py = '.\.venv-voice\Scripts\python.exe'
-& $py -m pip install torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cu124
-& $py -m pip install -r requirements-voice.txt "numpy==1.26.4" "transformers==5.15.1" "huggingface-hub>=1.5,<2" "accelerate==1.12.0" "librosa==0.10.2" "soundfile==0.12.1" "sox==1.5.0" "onnxruntime==1.18.0" einops
-& $py -m pip install --no-deps "qwen-tts-hf==0.1.1.post1" "git+https://github.com/andimarafioti/faster-qwen3-tts.git@b35fdc7d71eb3e4d19e63f4b4a330a1aef31d682"
-```
-
-默认使用 `models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09` 和 `models/Qwen3-TTS-12Hz-0.6B-CustomVoice` 下的本机权重。原有 Benchmark 继续使用相应的独立环境。
-
-模型权重从各自的上游获取，解压或下载到上面的目录。运行日志、录音、实验产物、虚拟环境和个人启动配置保留在本机。[SenseVoiceSmall INT8 下载说明](https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html) · [Qwen3-TTS CustomVoice 权重](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice)
 
 ## 后续接入语音 API
 
