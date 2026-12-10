@@ -1,0 +1,6 @@
+httpx
+numpy
+sherpa-onnx
+sounddevice
+soxr
+webrtcvad-wheels

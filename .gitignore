@@ -1,0 +1,15 @@
+/.venv/
+/.venv-voice/
+/.bench-venvs/
+/models/
+/logs/
+/benchmarks/results/
+__pycache__/
+*.py[cod]
+/.voice-quick.json
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12

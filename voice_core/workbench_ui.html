@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>asr_local · 语音台</title>
+<style>
+:root{color-scheme:dark;--ink:#ecefe9;--muted:#a4afa6;--line:#293631;--panel:#141d19;--accent:#a8e7bd;--bg:#0e1512}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+header{height:70px;padding:0 28px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);background:#121b17}
+.brand{display:flex;gap:13px;align-items:center}.mark{width:34px;height:34px;border:1px solid #44845a;border-radius:10px;display:grid;place-items:center;color:var(--accent);font-size:20px}.brand strong{font:700 17px ui-monospace,monospace;letter-spacing:-.35px}.sub{font-size:11px;color:var(--muted);letter-spacing:1.5px}.online{color:var(--accent);background:#203b2a;border-radius:99px;padding:5px 12px;font-size:12px}
+.layout{display:grid;grid-template-columns:230px minmax(300px,1fr) 330px;min-height:calc(100vh - 70px)}aside{background:#121a16;padding:23px 18px;border-right:1px solid var(--line)}aside.right{border-right:0;border-left:1px solid var(--line)}
+.label{font-size:11px;letter-spacing:1.7px;color:var(--muted);margin:0 0 12px}.sessions{display:grid;gap:6px;margin-top:18px}
+button{border:1px solid var(--line);background:#1a2720;color:var(--ink);border-radius:8px;padding:9px 12px;text-align:left;cursor:pointer;font:inherit}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button:hover,button.active{background:#23392c;border-color:#3c6249}button.new{width:100%;color:var(--accent)}.session{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{padding:28px max(22px,4vw);display:flex;flex-direction:column;min-width:0}h1{font-size:25px;line-height:1.25;margin:3px 0 8px;letter-spacing:-.4px}h2{font-size:15px;margin:0 0 13px}.muted{color:var(--muted);margin:0;font-size:12px}
+.turns{display:grid;gap:17px;margin-top:24px}.turn,.card,.empty{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--panel);min-width:0}.empty{padding:25px;color:var(--muted)}
+.turn .input{font-weight:650;color:#f3f6f1;margin:0 0 10px}.answer,.task-result{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0}.said{border-left:2px solid #629b74;padding-left:10px;color:var(--accent);margin-top:12px;white-space:pre-wrap}.caption{color:var(--muted);font-size:11px}
+.card + .card{margin-top:12px}.row{display:flex;justify-content:space-between;gap:10px;margin:8px 0;align-items:baseline}.num{font-family:ui-monospace,monospace;color:var(--accent)}.task{font-size:12px;border-top:1px solid var(--line);padding-top:10px;margin-top:10px;overflow-wrap:anywhere}
+a{color:var(--accent);overflow-wrap:anywhere}code{background:#23342b;color:#d7eddd;padding:0 .32em;border-radius:4px}
+.composer{position:sticky;bottom:14px;margin-top:auto;padding-top:22px;background:linear-gradient(transparent,var(--bg) 45%);z-index:2}
+.composer-inner{border:1px solid #385043;border-radius:17px;background:#1a2720;box-shadow:0 12px 24px #0004;padding:12px}
+textarea{resize:vertical;min-height:55px;max-height:180px;width:100%;border:0;background:transparent;color:var(--ink);font:inherit;padding:5px 8px;outline:none}
+textarea:focus-visible{outline:1px solid #629b74;border-radius:6px}.compose-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#send{background:var(--accent);color:#102218;font-weight:700;text-align:center;padding:5px 15px}
+#send:disabled{opacity:.4;cursor:default}.statusline{margin:7px 0 0;color:var(--muted)}.pending{opacity:.75;border-style:dashed}
+.chip{font-size:11px;color:var(--accent);background:#203b2a;padding:2px 8px;border-radius:7px;display:inline-block}.err{color:#ffb8a4}.tip{margin-top:18px}
+@media(max-width:1000px){.layout{grid-template-columns:175px minmax(0,1fr) 260px}main{padding:22px}aside{padding:18px 12px}}
+@media(max-width:730px){header{padding:0 16px}.layout{display:block}aside,.right{border:0!important;border-bottom:1px solid var(--line)!important}.sessions{grid-auto-flow:column;grid-auto-columns:minmax(95px,1fr);overflow:auto}button.new{width:auto}main{padding:20px 14px}.turns{margin-top:14px}}
+</style>
+<header><div class="brand"><div class="mark" aria-hidden="true">≋</div><div><strong>asr_local</strong><div class="sub">语音工作台</div></div></div><div class="online" id="connection" role="status">连接中</div></header>
+<div class="layout">
+<aside><p class="label">会话 / SESSIONS</p><button class="new" id="new">＋ 新建会话</button><nav class="sessions" id="sessions" aria-label="切换会话"></nav><p class="muted tip">切换后，下一句话进入该会话。后台任务不会随切换移动。</p></aside>
+<main><p class="label">实时语音</p><h1 id="title">新会话</h1><p class="statusline" id="runtime" role="status">等待语音进程…</p><p class="muted" style="overflow-wrap:anywhere" id="workspace"></p><div class="turns" id="turns"></div>
+<form class="composer" id="composer"><div class="composer-inner">
+<textarea id="draft" aria-label="输入消息" placeholder="问点什么，或者直接说话…" maxlength="2400"></textarea>
+<div class="compose-row"><span class="muted" id="compose-status">Enter 发送 · Shift+Enter 换行</span>
+<button id="send" type="submit" disabled>发送 ↑</button></div></div></form></main>
+<aside class="right"><p class="label">用量与后台 / TELEMETRY</p><div id="stats"></div><p class="muted tip">显示接口实际返回的用量，不是账单。未返回的数据不记为零；页面不展示模型内部推理。</p></aside>
+</div>
+<script>
+const E=id=>document.getElementById(id), fmt=n=>n.toLocaleString('zh-CN');
+let last='', current, switching=false, revision=0, connected=false;
+const drafts=new Map();
+function node(tag,text='',cls=''){const n=document.createElement(tag); n.textContent=text; n.className=cls; return n;}
+const states={listening:'收音中',working:'处理中',completed:'已完成',failed:'失败',cancelled:'已打断',empty:'未识别到内容',
+queued:'已排队',running:'正在处理',searching:'正在搜索'};
+const tools={project_read:'OpenCode · 只读项目',disk_space:'本机 · 磁盘空间',workspace:'切换只读项目',web_search:'联网搜索',chat:'普通对话'};
+function metric(title, items){
+ const c=node('section','','card');c.append(node('h2',title));
+ let valid=items.filter(Boolean);
+ if(!valid.length){c.append(node('p','暂无用量数据','muted'));return c;}
+ const a=valid.reduce((s,d)=>[s[0]+d.input,s[1]+d.output,s[2]+(d.cached??0),s[3] && d.cached!==null,s[4]+(d.calls??1)],[0,0,0,true,0]);
+ const cache=a[3]&&a[0]>0?fmt(a[2])+' · '+(a[2]/a[0]*100).toFixed(1)+'%':'未返回';
+ for(const [k,v] of [['输入 Token（含缓存）',fmt(a[0])],['输出 Token',fmt(a[1])],['命中缓存',cache],['有用量记录的调用',fmt(a[4])]]){
+  const r=node('div','','row');r.append(node('span',k,'muted'),node('span',v,'num'));c.append(r);}
+ if(valid.length!==items.length)c.append(node('p','部分调用未返回用量。','muted'));
+ return c;
+}
+function rich(tag,text,cls){
+ const n=node(tag,'',cls);
+ for(const line of text.split('\n')){
+  if(n.childNodes.length)n.append(document.createTextNode('\n'));
+  if(/^https?:\/\/[^\s]+$/i.test(line.trim())){
+   const a=node('a',line.trim());a.href=line.trim();a.target='_blank';a.rel='noopener noreferrer';n.append(a);continue;
+  }
+  for(const t of line.split(/(\*\*[^*]+\*\*|\x60[^\x60]+\x60)/)){
+   if(!t)continue;
+   if(t.startsWith('**')&&t.endsWith('**')&&t.length>4)n.append(node('strong',t.slice(2,-2)));
+   else if(t.charCodeAt(0)===96&&t.charCodeAt(t.length-1)===96&&t.length>2)n.append(node('code',t.slice(1,-1)));
+   else n.append(document.createTextNode(t));
+  }
+ }
+ return n;
+}
+function refreshSend(){E('send').disabled=!connected||switching||!E('draft').value.trim();}
+function draw(s){
+ const a=s.sessions.find(x=>x.id===s.active); if(!a)return;
+ if(current!==a.id){
+  if(current)drafts.set(current,E('draft').value);
+  E('draft').value=drafts.get(a.id)||'';
+  current=a.id;
+ }
+ E('title').textContent=a.title;
+ E('workspace').textContent=a.workspace?'只读工作区：'+a.workspace:'';
+ E('runtime').textContent=s.status?.text||'语音工作台已连接';
+ E('runtime').className=s.status?.state==='failed'?'statusline err':'statusline';
+ const nav=E('sessions'), old=document.activeElement?.dataset?.sid;
+ // Do not recreate the controls while a response is streaming.
+ const listKey=JSON.stringify(s.sessions.map(z=>[z.id,z.title,z.id===s.active]));
+ if(nav.dataset.key!==listKey){nav.dataset.key=listKey;nav.replaceChildren();
+  for(const x of s.sessions){const b=node('button',x.title,'session'+(x.id===s.active?' active':''));
+   b.dataset.sid=x.id;b.setAttribute('aria-pressed',x.id===s.active);b.onclick=()=>change('active',{id:x.id});nav.append(b);
+   if(old===x.id)b.focus({preventScroll:true});}}
+ const ts=Object.values(a.turns), wrap=E('turns'), atBottom=innerHeight+scrollY>=document.documentElement.scrollHeight-80;
+ wrap.replaceChildren();
+ const pending=(s.pending||[]).filter(p=>p.session===a.id);
+ if(!ts.length&&!pending.length)wrap.append(node('div','试着说：「查一下这个项目默认用哪个 ASR。」','empty'));
+ for(const t of ts){const c=node('article','','turn');
+  c.append(node('div',[(states[t.state]??t.state),t.tool&&(tools[t.tool]??t.tool)].filter(Boolean).join(' · '),'caption'));
+  if(t.input)c.append(node('p',t.input,'input'));
+  if(t.answer)c.append(rich('p',t.answer,'answer'));
+  if(t.spoken)c.append(node('div','口播 · '+t.spoken,'said'));
+  if(t.error)c.append(node('p',t.error,'err'));
+  if(t.task?.result)c.append(rich('p',t.task.result,'task-result'));
+  wrap.append(c);}
+ for(const item of pending){
+  const n=node('article','','turn pending');
+  n.append(node('div',s.status?.state==='starting'?'等待语音服务就绪':'文字已排队','caption'),node('p',item.text,'input'));
+  wrap.append(n);
+ }
+ E('compose-status').textContent=pending.length?('排队 '+pending.length+' 条 · 会按顺序处理'):'Enter 发送 · Shift+Enter 换行';
+ refreshSend();
+ if(atBottom && (ts.length||pending.length))requestAnimationFrame(()=>scrollTo(0,document.documentElement.scrollHeight));
+ const stats=E('stats');stats.replaceChildren(
+  metric('普通对话 / 路由',ts.flatMap(t=>t.chat_usage)),
+  metric('Agent 用量',ts.filter(t=>t.tool?.endsWith('直连') || (t.tool==='project_read'&&t.task?.state==='completed')).map(t=>t.agent_usage)));
+ const card=node('section','','card');card.append(node('h2','后台任务'));
+ const tasks=ts.filter(t=>t.task);
+ if(!tasks.length)card.append(node('p','这个会话还没有后台任务。','muted'));
+ for(const t of tasks.slice().reverse()){
+  const a=node('div','','task');
+  a.append(node('span',states[t.task.state]??t.task.state,'chip'),node('div',t.task.label||t.input||'任务'));
+  if(t.task.detail)a.append(node('div',t.task.detail,'muted'));
+  card.append(a);}
+ stats.append(card);
+}
+async function refresh(){
+ if(switching)return;
+ const version=revision;
+ try{const r=await fetch('state',{cache:'no-store'});if(!r.ok)throw Error();const raw=await r.text();
+  if(switching||version!==revision)return;
+  connected=true;E('connection').textContent='● 本机连接';refreshSend();
+  if(raw!==last){last=raw;draw(JSON.parse(raw));}
+ }catch{if(version===revision){connected=false;E('connection').textContent='连接已断开';refreshSend();}}
+}
+async function change(path,data){
+ if(switching)return;
+ switching=true;revision++;E('new').disabled=true;refreshSend();
+ try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const j=await r.json();if(!r.ok)throw Error(j.error||'操作失败');
+  if(path==='messages'&&current===data.id&&E('draft').value.trim()===data.text){
+   E('draft').value='';drafts.delete(data.id);
+  }
+  last='';draw(j);
+ }catch(e){E('compose-status').textContent=e.message;}finally{switching=false;E('new').disabled=false;refreshSend();}
+}
+E('composer').addEventListener('submit',ev=>{
+ ev.preventDefault();const text=E('draft').value.trim();
+ if(connected&&current&&text&&!switching)change('messages',{id:current,text});
+});
+E('draft').addEventListener('input',refreshSend);
+E('draft').addEventListener('keydown',ev=>{
+ if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing&&ev.keyCode!==229){
+  ev.preventDefault();E('composer').requestSubmit();
+ }
+});
+E('new').onclick=()=>change('sessions',{});refresh();setInterval(refresh,550);
+</script>
+</html>

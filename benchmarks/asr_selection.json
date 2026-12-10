@@ -1,0 +1,8 @@
+{
+  "default": "sensevoice",
+  "backends": {
+    "zipformer": "zipformer",
+    "sensevoice": "sensevoice",
+    "qwen3-asr": "qwen-onnx"
+  }
+}
